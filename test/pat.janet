@@ -59,8 +59,7 @@
     "all branches of an or pattern must bind the same symbols\nx binds (x), but y binds (y)")
   (test-error (macex1 '(match 10 (or x _) x) "10 failed to match")
     "all branches of an or pattern must bind the same symbols\nx binds (x), but _ binds ()")
-  (test-error (macex1 '(match 10 (or [x y] [x y z]) x) "10 failed to match")
-    "all branches of an or pattern must bind the same symbols\n[x y] binds (x y), but [x y z] binds (x y z)"))
+  (test-error (macex1 '(match 10 (or [x y] [x y z]) x) "10 failed to match") "all branches of an or pattern must bind the same symbols\n[x y] binds (x y), but [x y z] binds (x z y)"))
 
 (deftest "& is an illegal symbol to bind"
   (test-error (macex1 '(match 10 & :ok) "10 failed to match") "cannot bind & as a regular symbol"))
@@ -166,3 +165,20 @@
   (test (match [1 2 3] (map first 1) :yes :no) :yes)
   (test (match [1 2 3] (map first 2) :yes :no) :no)
   (test (match [1 2 3] (map max-of |odd?) :yes :no) :yes))
+
+(deftest "multiple evluation with multiple patterns"
+  (test-stdout (match (do (print "hi") 1) (or 0 2) 10 1 20) `
+    hi
+    hi
+    hi
+  ` 20))
+
+(deftest "multiple evluation with lists"
+  (test-stdout (match (do (print "hi") [1 2 3]) [1 (or 0 2) 3] 1) `
+    hi
+  ` 1))
+
+(deftest "multiple evluation with dictionary patterns"
+  (test-stdout (match (do (print "hi") {:b 2}) {:b (or 1 2)} 1) `
+    hi
+  ` 1))
