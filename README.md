@@ -335,6 +335,10 @@ Call `f` with the value being matched, and match the pattern against the result,
 
 # Changelog
 
+## v2.0.2 2026-11-07
+
+- Fixed a bug where the match subject would be evaluated once for each top-level match pattern
+
 ## v2.0.1 2024-08-04
 
 - Macro expansion is more hygienic. In particular it works even in contexts that have shadowed `length` or `=`.
