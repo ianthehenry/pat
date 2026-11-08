@@ -169,8 +169,6 @@
 (deftest "multiple evluation with multiple patterns"
   (test-stdout (match (do (print "hi") 1) (or 0 2) 10 1 20) `
     hi
-    hi
-    hi
   ` 20))
 
 (deftest "multiple evluation with lists"

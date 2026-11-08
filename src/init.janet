@@ -207,24 +207,21 @@
       "cannot specify multiple patterns after &"))
   (def rest-pattern (if rest-index
     (get patterns (+ 1 rest-index))))
-  (with-syms [$list]
-    [~(as-macro ,alias ,$list ,(subject))
-     ;(with-subject $list
-      [~(as-macro ,unless (,indexed? ,(subject))
-          (as-macro ,fail))
-       (if rest-index
-        ~(as-macro ,unless (,>= (,length ,(subject)) ,rest-index)
-           (as-macro ,fail))
-        ~(as-macro ,unless (,= (,length ,(subject)) ,(length patterns))
-           (as-macro ,fail)))
-       ;(catseq [[i pattern] :pairs patterns :when (or (not rest-index) (< i rest-index))]
-          (with-subject ~(,$list ,i)
-            (compile-pattern pattern)))
-       ;(if (nil? rest-pattern)
-          []
-          (with-subject ~(,slice ,$list ,rest-index)
-            (compile-pattern rest-pattern)))
-       ])]))
+    [~(as-macro ,unless (,indexed? ,(subject))
+        (as-macro ,fail))
+     (if rest-index
+      ~(as-macro ,unless (,>= (,length ,(subject)) ,rest-index)
+         (as-macro ,fail))
+      ~(as-macro ,unless (,= (,length ,(subject)) ,(length patterns))
+         (as-macro ,fail)))
+     ;(catseq [[i pattern] :pairs patterns :when (or (not rest-index) (< i rest-index))]
+        (with-subject ~(,(subject) ,i)
+          (compile-pattern pattern)))
+     ;(if (nil? rest-pattern)
+        []
+        (with-subject ~(,slice ,(subject) ,rest-index)
+          (compile-pattern rest-pattern)))
+     ])
 
 (defn- optional-pattern [pattern]
   (match pattern ['? p] p))
@@ -242,14 +239,11 @@
     (compile-pattern pattern)))
 
 (defn- compile-dictionary-pattern [pattern]
-  (with-syms [$dict]
-    [~(as-macro ,alias ,$dict ,(subject))
-     ;(catseq [[key pattern] :pairs pattern]
-       (with-subject ~(,$dict ,key)
-        (if-let [opt-pattern (optional-pattern pattern)]
-          (compile-struct-value-pattern opt-pattern key)
-          [~(as-macro ,unless (has-key? ,$dict ,key) (as-macro ,fail))
-           ;(compile-struct-value-pattern pattern key)])))]))
+  (catseq [[key pattern] :pairs pattern]
+      (if-let [opt-pattern (optional-pattern pattern)]
+        (with-subject [(subject) key] (compile-struct-value-pattern opt-pattern key))
+        [~(as-macro ,unless (has-key? ,(subject) ,key) (as-macro ,fail))
+         ;(with-subject [(subject) key] (compile-struct-value-pattern pattern key))])))
 
 (defn- compile-symbol-pattern [pattern]
   (case pattern
@@ -282,13 +276,15 @@
     (if (odd? (length cases))
       [(drop -1 cases) (last cases)]
       [cases no-default]))
-  (with-dyns [*subject* @[value]]
-    (fallback*
-      (seq [[pattern expr] :in (partition 2 cases)]
-        [;(compile-pattern pattern) expr])
-      (if (= default-value no-default)
-        ~(,errorf "%q did not match" ,(subject))
-        default-value))))
+  (with-syms [$value]
+    ~(let [,$value ,value]
+      ,(with-dyns [*subject* @[$value]]
+        (fallback*
+          (seq [[pattern expr] :in (partition 2 cases)]
+            [;(compile-pattern pattern) expr])
+          (if (= default-value no-default)
+            ~(,errorf "%q did not match" ,(subject))
+            default-value))))))
 
 # ---------------------------------------------------
 
@@ -307,78 +303,73 @@
   (test-macro (match1 foo [x y] (+ x y))
     (scope
       (do
-        (as-macro @alias <1> foo)
-        (as-macro @unless (@indexed? <1>)
+        (as-macro @unless (@indexed? foo)
           (as-macro @fail))
-        (as-macro @unless (@= (@length <1>) 2)
+        (as-macro @unless (@= (@length foo) 2)
           (as-macro @fail))
-        (def x (<1> 0))
-        (def y (<1> 1))
+        (def x (foo 0))
+        (def y (foo 1))
         (+ x y))))
 
   (test-macro (match1 foo [x y &] (+ x y))
     (scope
       (do
-        (as-macro @alias <1> foo)
-        (as-macro @unless (@indexed? <1>)
+        (as-macro @unless (@indexed? foo)
           (as-macro @fail))
-        (as-macro @unless (@>= (@length <1>) 2)
+        (as-macro @unless (@>= (@length foo) 2)
           (as-macro @fail))
-        (def x (<1> 0))
-        (def y (<1> 1))
+        (def x (foo 0))
+        (def y (foo 1))
         (+ x y))))
 
   (test-macro (match1 foo [x y & z] (+ x y))
     (scope
       (do
-        (as-macro @alias <1> foo)
-        (as-macro @unless (@indexed? <1>)
+        (as-macro @unless (@indexed? foo)
           (as-macro @fail))
-        (as-macro @unless (@>= (@length <1>) 2)
+        (as-macro @unless (@>= (@length foo) 2)
           (as-macro @fail))
-        (def x (<1> 0))
-        (def y (<1> 1))
-        (def z (@slice <1> 2))
+        (def x (foo 0))
+        (def y (foo 1))
+        (def z (@slice foo 2))
         (+ x y)))))
 
 (deftest "nested indexed patterns"
   (test-macro (match1 foo [[x y] z] (+ x y z))
     (scope
       (do
-        (as-macro @alias <1> foo)
-        (as-macro @unless (@indexed? <1>)
+        (as-macro @unless (@indexed? foo)
           (as-macro @fail))
-        (as-macro @unless (@= (@length <1>) 2)
+        (as-macro @unless (@= (@length foo) 2)
           (as-macro @fail))
-        (as-macro @alias <2> (<1> 0))
-        (as-macro @unless (@indexed? <2>)
+        (as-macro @unless (@indexed? (foo 0))
           (as-macro @fail))
-        (as-macro @unless (@= (@length <2>) 2)
+        (as-macro @unless (@= (@length (foo 0)) 2)
           (as-macro @fail))
-        (def x (<2> 0))
-        (def y (<2> 1))
-        (def z (<1> 1))
+        (def x ((foo 0) 0))
+        (def y ((foo 0) 1))
+        (def z (foo 1))
         (+ x y z)))))
 
 (deftest "multiple patterns"
   (test-macro (match foo x x y y)
-    (let [<1> (as-macro @scope (do (def x foo) x) (let [<2> (as-macro @scope (do (def y foo) y) (@errorf "%q did not match" foo))]))])))
+    (let [<1> foo]
+      (let [<2> (as-macro @scope (do (def x <1>) x) (let [<3> (as-macro @scope (do (def y <1>) y) (@errorf "%q did not match" <1>))]))]))))
 
 (deftest "or expansion"
   (test-macro (match1 10 (or []) 20)
     (scope
       (do
-        (let [<1> (as-macro @scope (do (as-macro @alias <2> 10) (as-macro @unless (@indexed? <2>) (as-macro @fail)) (as-macro @unless (@= (@length <2>) 0) (as-macro @fail))) (as-macro @fail))])
+        (let [<1> (as-macro @scope (do (as-macro @unless (@indexed? 10) (as-macro @fail)) (as-macro @unless (@= (@length 10) 0) (as-macro @fail))) (as-macro @fail))])
         20))))
 
 (deftest "dictionary pattern expansion"
   (test-macro (match1 foo {:x x} x)
     (scope
       (do
-        (as-macro @alias <1> foo)
-        (as-macro @unless (has-key? <1> :x)
+        (as-macro @unless (has-key? foo :x)
           (as-macro @fail))
-        (def x (<1> :x))
+        (def x (foo :x))
         x))))
 
 (deftest "not expansion"
